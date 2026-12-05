@@ -600,7 +600,14 @@
   line-height: 1.5;
 }
 
+.music-picker {
+  position: relative;
+}
+
 .music-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 9px 12px;
   border: 1px solid rgba(232, 225, 201, 0.3);
   border-radius: 999px;
@@ -614,9 +621,72 @@
 }
 
 .music-toggle:hover,
-.music-toggle:focus-visible {
+.music-toggle:focus-visible,
+.music-toggle[aria-expanded="true"] {
   border-color: #c6e8ae;
-  background: rgba(16, 24, 20, 0.82);
+  background: rgba(16, 24, 20, 0.85);
+}
+
+.music-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  min-width: 185px;
+  padding: 6px;
+  border: 1px solid rgba(232, 225, 201, 0.34);
+  border-radius: 14px;
+  background: rgba(12, 26, 20, 0.94);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(12px);
+}
+
+.music-menu[hidden] {
+  display: none !important;
+}
+
+.music-menu-header {
+  padding: 4px 10px 6px;
+  border-bottom: 1px solid rgba(232, 225, 201, 0.14);
+  margin-bottom: 4px;
+  color: #aaba9c;
+  font-size: 7px;
+  letter-spacing: 0.16em;
+}
+
+.music-option {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  color: #e8e1c9;
+  background: transparent;
+  font: inherit;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-align: left;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.music-option:hover,
+.music-option:focus-visible {
+  background: rgba(198, 232, 174, 0.14);
+  color: #fff;
+}
+
+.music-option[aria-checked="true"] {
+  color: #c6e8ae;
+  font-weight: 500;
+}
+
+.music-option-status {
+  font-size: 8px;
+  color: #c6e8ae;
 }
 
 .welcome-notice {
@@ -1090,9 +1160,55 @@
           <span>PORTAFOLIO INTERACTIVO</span>
         </a>
         <div class="header-actions">
-          <button id="music-toggle" class="music-toggle" type="button" aria-pressed="false">
-            ♪ ACTIVAR MÚSICA
-          </button>
+          <div id="music-picker" class="music-picker">
+            <button
+              id="music-toggle"
+              class="music-toggle"
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              aria-controls="music-menu"
+            >
+              ♪ SONIDOS ▾
+            </button>
+            <div id="music-menu" class="music-menu" role="menu" aria-label="Lista de sonidos" hidden>
+              <div class="music-menu-header">ELIGE UN SONIDO</div>
+              <button
+                class="music-option"
+                type="button"
+                role="menuitemradio"
+                aria-checked="true"
+                data-track="aero"
+                data-src="./musica-fondo.mp3"
+                data-label="Aero"
+              >
+                <span>Aero</span>
+                <span class="music-option-status" aria-hidden="true"></span>
+              </button>
+              <button
+                class="music-option"
+                type="button"
+                role="menuitemradio"
+                aria-checked="false"
+                data-track="Paper-planes"
+                data-src="./Paper.mp3"
+                data-label="Paper planes"
+              >
+                <span>Paper planes</span>
+                <span class="music-option-status" aria-hidden="true"></span>
+              </button>
+              <button
+                id="music-stop-option"
+                class="music-option"
+                type="button"
+                role="menuitem"
+                data-action="pause"
+              >
+                <span>Silenciar</span>
+                <span class="music-option-status" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
           <div class="status" aria-label="Estado del sistema">
             <span class="status-dot"></span>
             WEBGL ONLINE
@@ -1194,7 +1310,7 @@
           <a href="mailto:sophibarcos@gmail.com">sophibarcos@gmail.com</a>
         </span>
       </footer>
-      <audio id="background-music" src="./musica-fondo.mp3" preload="none" loop></audio>
+      <audio id="background-music" src="./musica-fondo.mp3" preload="auto" loop></audio>
       <audio id="like-sound" src="./reaccion-me-gusta.mp3" preload="none"></audio>
       <audio id="dislike-sound" src="./reaccion-no-me-gusta.mp3" preload="none"></audio>
     </main>
@@ -1907,7 +2023,11 @@ if (studioProject && "IntersectionObserver" in window) {
 }
 
 const backgroundMusic = document.querySelector("#background-music");
+const musicPicker = document.querySelector("#music-picker");
 const musicToggle = document.querySelector("#music-toggle");
+const musicMenu = document.querySelector("#music-menu");
+const musicTrackOptions = Array.from(document.querySelectorAll(".music-option[data-track]"));
+const musicStopOption = document.querySelector("#music-stop-option");
 const likeSound = document.querySelector("#like-sound");
 const dislikeSound = document.querySelector("#dislike-sound");
 const welcomeNotice = document.querySelector("#welcome-notice");
@@ -2015,37 +2135,116 @@ window.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeWelcomeNotice();
 });
 
-/* ------------------- MÚSICA ------------------- */
+/* ------------------- MÚSICA (LISTA DE SONIDOS) ------------------- */
+
+let currentTrackId = "aero";
+let currentTrackLabel = "Aero";
+
+function setMusicMenuOpen(open) {
+  if (!musicMenu || !musicToggle) return;
+  musicMenu.hidden = !open;
+  musicToggle.setAttribute("aria-expanded", String(open));
+}
 
 function updateMusicButton() {
   if (!musicToggle || !backgroundMusic) return;
+  const playing = !backgroundMusic.paused;
+
+  musicTrackOptions.forEach((btn) => {
+    const isSelected = btn.dataset.track === currentTrackId;
+    btn.setAttribute("aria-checked", String(isSelected));
+    const statusEl = btn.querySelector(".music-option-status");
+    if (statusEl) {
+      statusEl.textContent = isSelected ? (playing ? "●" : "✓") : "";
+    }
+  });
+
+  if (musicStopOption) {
+    musicStopOption.disabled = !playing;
+    musicStopOption.style.opacity = playing ? "1" : "0.45";
+  }
+
   if (activeReactionAudio) {
     musicToggle.textContent = "♫ SONIDO EN CURSO";
-    musicToggle.setAttribute("aria-pressed", "false");
     musicToggle.disabled = true;
     return;
   }
+
   musicToggle.disabled = false;
-  const playing = !backgroundMusic.paused;
-  musicToggle.textContent = playing ? "♫ PAUSAR MÚSICA" : "♫ ACTIVAR MÚSICA";
-  musicToggle.setAttribute("aria-pressed", String(playing));
+  musicToggle.textContent = playing
+    ? `♫ ${currentTrackLabel.toUpperCase()} ▾`
+    : "♪ ACTIVAR SONIDO ▾";
 }
 
-musicToggle?.addEventListener("click", async () => {
-  if (!backgroundMusic || activeReactionAudio) return;
-  if (backgroundMusic.paused) {
-    try { await backgroundMusic.play(); }
-    catch { musicToggle.textContent = "TOCA PARA ACTIVAR MÚSICA"; return; }
-  } else {
-    backgroundMusic.pause();
+async function selectTrack(optionBtn) {
+  if (!backgroundMusic || !optionBtn) return;
+  const nextSrc = optionBtn.dataset.src;
+  const nextId = optionBtn.dataset.track || "aero";
+  const nextLabel = optionBtn.dataset.label || "Aero";
+
+  if (activeReactionAudio) {
+    activeReactionAudio.pause();
+    activeReactionAudio.currentTime = 0;
+    activeReactionAudio = null;
+    backgroundPlayingBeforeReaction = false;
+  }
+
+  const changedTrack = currentTrackId !== nextId;
+  currentTrackId = nextId;
+  currentTrackLabel = nextLabel;
+
+  if (changedTrack && nextSrc) {
+    backgroundMusic.src = nextSrc;
+    backgroundMusic.load();
+  }
+
+  backgroundMusic.loop = true;
+  try {
+    await backgroundMusic.play();
+  } catch {
+    // Si el navegador bloquea la reproducción, el estado se actualiza abajo.
   }
   updateMusicButton();
+  setMusicMenuOpen(false);
+}
+
+musicToggle?.addEventListener("click", (event) => {
+  event.stopPropagation();
+  if (activeReactionAudio || !musicMenu) return;
+  setMusicMenuOpen(musicMenu.hidden);
+});
+
+musicTrackOptions.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    selectTrack(btn);
+  });
+});
+
+musicStopOption?.addEventListener("click", () => {
+  if (!backgroundMusic) return;
+  backgroundMusic.pause();
+  updateMusicButton();
+  setMusicMenuOpen(false);
+});
+
+document.addEventListener("click", (event) => {
+  if (!musicPicker || !musicMenu || musicMenu.hidden) return;
+  if (!musicPicker.contains(event.target)) {
+    setMusicMenuOpen(false);
+  }
+});
+
+window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && musicMenu && !musicMenu.hidden) {
+    setMusicMenuOpen(false);
+  }
 });
 
 backgroundMusic?.addEventListener("play", updateMusicButton);
 backgroundMusic?.addEventListener("pause", updateMusicButton);
 if (backgroundMusic) {
   backgroundMusic.volume = 0.9;
+  backgroundMusic.loop = true;
   backgroundMusic.play().then(updateMusicButton).catch(updateMusicButton);
 }
 
